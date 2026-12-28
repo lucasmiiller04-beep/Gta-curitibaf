@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>GTA Curitiba Mobile — Protótipo</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#91b8c8;font-family:Arial,sans-serif;touch-action:none}
+#game{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 4px #000}
+#brand{position:absolute;top:12px;left:12px;background:linear-gradient(135deg,#10202de8,#263d50dd);padding:10px 13px;border:1px solid #ffffff35;border-radius:11px;font-weight:900;letter-spacing:.4px;box-shadow:0 4px 14px #0005}
+#mission{position:absolute;top:62px;left:12px;background:#101923d9;padding:9px 12px;border-left:3px solid #42c4ff;border-radius:8px;font-size:13px;box-shadow:0 3px 10px #0004}
+#speed{position:absolute;right:13px;top:13px;background:#101923d9;padding:10px 13px;border-radius:10px;font-weight:bold}
+#controls{position:fixed;inset:0;pointer-events:none}
+.pad{position:absolute;bottom:22px;display:flex;gap:10px;pointer-events:auto}
+#leftpad{left:16px}#rightpad{right:16px;align-items:flex-end}
+button{border:1px solid #ffffff66;background:#14202bcc;color:white;border-radius:16px;width:62px;height:62px;font-size:23px;font-weight:bold;touch-action:none;box-shadow:0 3px 8px #0005}
+button:active{background:#3479a8}
+#rightpad button{width:68px;height:68px}
+#hint{position:absolute;bottom:100px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#101923b8;padding:7px 10px;border-radius:8px;font-size:12px}
+#start{position:fixed;inset:0;background:#08131ddd;display:flex;align-items:center;justify-content:center;color:white;text-align:center;padding:24px}
+#panel{max-width:360px;background:#172636;padding:24px;border-radius:18px;box-shadow:0 12px 35px #0008}
+#panel h1{margin:0 0 10px;font-size:28px}#panel p{line-height:1.5;color:#d5e3ed}
+#play{width:auto;height:auto;padding:14px 28px;background:#1684c5;font-size:17px}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div id="brand">🇧🇷 GTA CURITIBA MOBILE</div>
+ <div id="mission">MISSÃO: Explore a cidade</div>
+ <div id="speed">0 km/h</div>
+ <div id="hint">Use as setas para dirigir</div>
+</div>
+<div id="controls">
+ <div class="pad" id="leftpad">
+  <button data-key="left">◀</button><button data-key="right">▶</button>
+ </div>
+ <div class="pad" id="rightpad">
+  <button data-key="brake">▼</button><button data-key="gas">▲</button>
+ </div>
+</div>
+<div id="start">
+ <div id="panel">
+  <h1>GTA Curitiba 3D</h1>
+  <p>Protótipo jogável para Android. Dirija pelas ruas de uma Curitiba fictícia, desvie dos prédios e explore a cidade.</p>
+  <button id="play">JOGAR</button>
+  <p style="font-size:11px">Demonstração independente, ainda em desenvolvimento.</p>
+ </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=>{
+const canvas=document.getElementById('game');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.12;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x8bc7e8);scene.fog=new THREE.Fog(0x8bc7e8,110,300);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,600);
+scene.add(new THREE.HemisphereLight(0xdff3ff,0x52634c,1.7));
+const sun=new THREE.DirectionalLight(0xffe7c4,3.0);sun.position.set(-45,85,35);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-100;sun.shadow.camera.right=100;sun.shadow.camera.top=100;sun.shadow.camera.bottom=-100;scene.add(sun);
+scene.add(new THREE.AmbientLight(0xffffff,.28));
+const mat=(c,r=.82,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const grass=mat(0x477b4c),road=mat(0x292e34),side=mat(0xbdb9ae),white=mat(0xf7f0d5),curb=mat(0x777b78);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(360,360),grass);ground.rotation.x=-Math.PI/2;ground.position.y=-.16;ground.receiveShadow=true;scene.add(ground);
+function box(w,h,d,m,x,y,z,parent=scene){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function roadLine(x,z,w,d){box(w,.08,d,road,x,-.035,z)}
+// sidewalks and curbs along the avenues
+for(let i=-5;i<=5;i++){
+  box(2,.16,300,side,i*22+5.1,.02,0);box(2,.16,300,side,i*22-5.1,.02,0);
+  box(300,.16,2,side,0,.02,i*22+5.1);box(300,.16,2,side,0,.02,i*22-5.1);
+  box(.22,.22,300,curb,i*22+4.05,.07,0);box(.22,.22,300,curb,i*22-4.05,.07,0);
+  box(300,.22,.22,curb,0,.07,i*22+4.05);box(300,.22,.22,curb,0,.07,i*22-4.05);
+}
+
+// distant skyline silhouettes for a larger, more cinematic city view
+const skylineMat=mat(0x788d99);
+for(let n=0;n<42;n++){
+ const a=(n/42)*Math.PI*2, r=128+(n%4)*5;
+ const h=18+(n*17%35);
+ const tower=box(8,h,8,skylineMat,Math.cos(a)*r,h/2,Math.sin(a)*r);
+ tower.material=mat([0x879ba5,0x718893,0x9aa9ad][n%3]);
+}
+// Curitiba-inspired green spaces and a recognizable botanical-garden glass dome
+const parkMat=mat(0x356c43);
+box(34,.12,26,parkMat,-48,.02,-48);
+for(let n=0;n<18;n++){
+ const x=-62+(n%6)*5.2,z=-57+Math.floor(n/6)*7;
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,2.2,8),trunkMat);
+ trunk.position.set(x,1.1,z);scene.add(trunk);
+ const crown=new THREE.Mesh(new THREE.SphereGeometry(1.45,12,9),leafMat);
+ crown.position.set(x,2.8,z);crown.castShadow=true;scene.add(crown);
+}
+
+// city blocks with richer facades, windows, roofs and storefronts
+const windowMat=mat(0x6c9eae,.32,.18),darkWindow=mat(0x263b49,.4,.1),roofMat=mat(0x777b79);
+const facadeColors=[0xd8c6a8,0xc4d0d0,0xe1d7c7,0xb5c4bd,0xd5b7a0,0xc5b8a8];
+for(let i=-5;i<=5;i++){
+ roadLine(i*22,0,8,300);roadLine(0,i*22,300,8);
+ for(let j=-5;j<=5;j++){
+  const cx=i*22+11,cz=j*22+11;
+  if(Math.abs(cx)<12&&Math.abs(cz)<12)continue;
+  const count=1+((i+j+30)%3);
+  for(let k=0;k<count;k++){
+   const x=cx+(k-(count-1)/2)*5.5,z=cz+((k%2)*4-2);
+   const h=8+((Math.abs(i*7+j*11+k*13))%6)*2.3;
+   const w=4.7,d=5.2;
+   const b=box(w,h,d,mat(facadeColors[(i*i+j*j+k)%facadeColors.length]),x,h/2,z);
+   // facade window grids on front and back
+   for(let yy=2;yy<h-1;yy+=2.35)for(let xx=-1.45;xx<=1.46;xx+=1.45){
+    box(.78,1.05,.07,windowMat,x+xx,yy,z-d/2-.04,b);
+    box(.78,1.05,.07,darkWindow,x+xx,yy,z+d/2+.04,b);
+   }
+   // rooftop parapet and small roof structure
+   box(w+.18,.35,d+.18,roofMat,x,h+.16,z,b);
+   if(k===0)box(1.5,.8,1.4,mat(0x9b9b91),x,h+.65,z,b);
+   // shop awning on ground floor
+   if((i+j+k)%3===0)box(w+.12,.22,.8,mat(0x9a4b3e),x,1.8,z-d/2-.4,b);
+  }
+ }
+}
+// street trees and lamps make the avenues feel inhabited
+const trunkMat=mat(0x72513a),leafMat=mat(0x2e673e);
+function tree(x,z){
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2.1,8),trunkMat);trunk.position.set(x,1.05,z);trunk.castShadow=true;scene.add(trunk);
+ const crown=new THREE.Mesh(new THREE.SphereGeometry(1.35,10,8),leafMat);crown.position.set(x,2.65,z);crown.scale.set(1,1.12,1);crown.castShadow=true;scene.add(crown);
+}
+function lamp(x,z,rot=0){
+ const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=rot;scene.add(g);
+ const pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,5.2,8),mat(0x454b50,.45,.55));pole.position.y=2.6;g.add(pole);
+ const arm=box(.12,.12,1.2,mat(0x454b50,.45,.55),0,5.05,-.52,g);
+ const bulb=new THREE.Mesh(new THREE.BoxGeometry(.5,.16,.45),mat(0xffe6a6,.3));bulb.position.set(0,4.95,-1.05);g.add(bulb);
+}
+for(let n=-5;n<=5;n++)for(let q=-6;q<=6;q++){
+ if(q%2===0){tree(n*22+6.5,q*22+7);lamp(n*22-6.3,q*22+7);}
+}
+// markings
+for(let i=-5;i<=5;i++)for(let z=-145;z<145;z+=13)box(.18,.05,4,white,i*22,.04,z);
+for(let i=-5;i<=5;i++)for(let x=-145;x<145;x+=13)box(4,.05,.18,white,x,.04,i*22);
+// botanical garden landmark: glass dome
+const domeMat=new THREE.MeshStandardMaterial({color:0x9fd7df,metalness:.25,roughness:.25,transparent:true,opacity:.72});
+const dome=new THREE.Mesh(new THREE.SphereGeometry(5,24,12,0,Math.PI*2,0,Math.PI/2),domeMat);dome.position.set(34,0,-36);dome.scale.set(1.5,1,1);scene.add(dome);
+box(17,.35,11,mat(0xc7c2b3),34,.15,-36);
+// detailed player car
+const car=new THREE.Group();scene.add(car);
+const paint=mat(0xb51f27,.2,.62),glass=mat(0x183b50,.16,.35),rubber=mat(0x14171a,.95),chrome=mat(0xc5d0d4,.18,.82);
+box(2.25,.68,4.25,paint,0,.78,0,car);
+box(1.88,.13,2.4,paint,0,1.17,-.05,car);
+box(1.82,.86,2.18,glass,0,1.55,-.18,car);
+box(1.9,.12,1.0,paint,0,1.08,1.15,car);
+box(2.28,.18,.12,chrome,0,.52,-2.12,car);
+box(2.28,.18,.12,chrome,0,.52,2.12,car);
+for(const x of [-1.17,1.17])for(const z of [-1.35,1.35]){
+ const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.28,20),rubber);wheel.rotation.z=Math.PI/2;wheel.position.set(x,.44,z);wheel.castShadow=true;car.add(wheel);
+ const hub=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.3,16),chrome);hub.rotation.z=Math.PI/2;hub.position.copy(wheel.position);car.add(hub);
+}
+const head=mat(0xfff2c1,.25),tail=mat(0xd51f1f,.3);
+box(.62,.2,.09,head,-.68,.86,-2.17,car);box(.62,.2,.09,head,.68,.86,-2.17,car);
+box(.55,.2,.09,tail,-.72,.84,2.17,car);box(.55,.2,.09,tail,.72,.84,2.17,car);
+car.position.set(0,0,0);
+const keys={left:false,right:false,gas:false,brake:false};
+document.querySelectorAll('button[data-key]').forEach(b=>{
+ const k=b.dataset.key;
+ const on=e=>{e.preventDefault();keys[k]=true};
+ const off=e=>{e.preventDefault();keys[k]=false};
+ b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off);
+});
+let speed=0,heading=0,started=false;
+document.getElementById('play').onclick=()=>{started=true;document.getElementById('start').style.display='none'};
+function animate(){
+ requestAnimationFrame(animate);
+ if(started){
+  if(keys.gas)speed=Math.min(speed+.012,.48);else if(keys.brake)speed=Math.max(speed-.025,-.2);else speed*=.985;
+  if(Math.abs(speed)>.015){const steer=(keys.left?1:0)-(keys.right?1:0);heading+=steer*.035*(speed>=0?1:-1);}
+  car.rotation.y=heading;
+  car.position.x-=Math.sin(heading)*speed;
+  car.position.z-=Math.cos(heading)*speed;
+  // keep car in city bounds
+  car.position.x=THREE.MathUtils.clamp(car.position.x,-145,145);
+  car.position.z=THREE.MathUtils.clamp(car.position.z,-145,145);
+  document.getElementById('speed').textContent=Math.round(Math.abs(speed)*190)+' km/h';
+  const targetCam=new THREE.Vector3(car.position.x+Math.sin(heading)*1.2,car.position.y+8.2,car.position.z+Math.cos(heading)*12.5);
+  camera.position.lerp(targetCam,.12);
+  camera.lookAt(car.position.x,1.1,car.position.z);
+ }
+ renderer.render(scene,camera);
+}
+camera.position.set(0,8,12);camera.lookAt(0,0,0);animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script>
+</body></html>
